@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Labyrinthe à modules</title>
+  <link rel="stylesheet" href="style.css?v=14">
+</head>
+<body>
+  <div id="app">
+    <section id="panel" aria-label="Panneau de contrôle">
+      <header>
+        <h1>Panneau de contrôle</h1>
+        <span id="hud"></span>
+      </header>
+      <div id="panel-body">
+        <div id="modules"></div>
+        <div id="entries"></div>
+        <svg id="wires" aria-hidden="true"></svg>
+      </div>
+      <footer>
+        <div class="buttons">
+          <button id="btn-reset" type="button">Recommencer le tableau</button>
+          <button id="btn-clear" type="button">Effacer les câbles</button>
+          <button id="btn-new" type="button">Nouvelle partie</button>
+        </div>
+        <p id="status" role="status"></p>
+        <div id="debug" hidden>
+          <label>Série <select id="debug-series"></select></label>
+          <label>Tableau (debug) <select id="debug-level"></select></label>
+        </div>
+      </footer>
+    </section>
+    <section id="stage">
+      <canvas id="world" aria-label="Tableau du labyrinthe"></canvas>
+      <div id="bubble" role="status" hidden></div>
+      <div id="overlay" hidden>
+        <div class="card">
+          <h2>Sortie atteinte</h2>
+          <p id="mot-clef" hidden></p>
+          <button id="btn-replay" type="button">Rejouer</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="secret.js?v=2"></script>
+  <script src="levels.js?v=18"></script>
+  <script src="sim.js?v=13"></script>
+  <script src="ui.js?v=22"></script>
+</body>
+</html>
