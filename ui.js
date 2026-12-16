@@ -12,7 +12,7 @@
   // donc la couleur des cibles orange/bleu vient toujours des classes CSS .entry.orange/.bleu).
   const svg = inner => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
   const ICONS = {
-    impulsion: svg('<circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M7.2 7.2a6.8 6.8 0 0 0 0 9.6M16.8 7.2a6.8 6.8 0 0 1 0 9.6M4.5 4.5a10.6 10.6 0 0 0 0 15M19.5 4.5a10.6 10.6 0 0 1 0 15"/>'),
+    impulsion: svg('<path d=\"M13 2 3 14h9l-1 8 10-12h-9l1-8z\"/>'),
     horloge: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
     interrupteur: svg('<path d="M12 4v7"/><path d="M7.2 7.5a7.5 7.5 0 1 0 9.6 0"/>'),
     sol: svg('<path d="M4 19h16"/><circle cx="12" cy="14.5" r="3"/><path d="M12 17.5v1.5"/>'),

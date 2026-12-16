@@ -41,44 +41,53 @@
 
   const ENTRY_IDS = ['perso', 'orange', 'bleu'];
 
+  // Niveaux retirés du jeu : N3, N4, N6, N8, N9 de la campagne d'origine (voir
+  // PLAN-NIVEAUX.md). On ne garde que les indices WASM KEEP ci-dessous, renumérotés N1..N5.
+  const KEEP = [0, 1, 4, 6, 9]; // indices WASM des niveaux conservés (campagne d'origine)
+
   // Noms des tableaux (affichés dans le debug) — la carte et les déblocages de chaque
   // niveau viennent du WASM (voir buildChat ci-dessous).
   const NOMS = [
-    'N1 · Premier pas', 'N2 · Le mur', 'N3 · La fosse', 'N4 · Le haut mur',
-    'N5 · Aller-retour', 'N6 · Au sol', 'N7 · Radeau', 'N8 · Métronome',
-    'N9 · Pilier orange', 'N10 · Double pilier',
+    'N1 · Premier pas', 'N2 · Le mur', 'N3 · Aller-retour',
+    'N4 · Radeau', 'N5 · Double pilier',
   ];
 
   /* Reconstruit la série « Chat » depuis le WASM : carte = Secret.mapCell(k, r, c),
    * déblocage = Secret.unlockBits(k) (bit i = module PANEL[i], bit 12+i = entrée i).
-   * unlock cumulatif : au niveau k, tout ce qui est débloqué par les niveaux 0..k
-   * est disponible (voir sim.js enterLevel). */
+   * Chaque niveau conservé garde son indice WASM d'origine (wasmIndex) : c'est cet indice
+   * qui est enregistré dans le registre des victoires (sim.js). Son déblocage est cumulatif
+   * sur les indices WASM d'origine 0..wasmIndex : les modules débloqués par les niveaux
+   * retirés (ex. propulsion, parti avec N3) restent disponibles à partir du niveau conservé
+   * qui les suivait, sinon les niveaux restants seraient infranchissables. */
   function buildChat() {
     const n = Secret.levelCount(), rows = Secret.mapRows(), cols = Secret.mapCols();
     const moduleIds = PANEL.map(p => p.id);
-    const levels = [];
+    const all = [];
+    let cum = 0;
     for (let k = 0; k < n; k++) {
+      cum |= Secret.unlockBits(k);
       const map = [];
       for (let r = 0; r < rows; r++) {
         let line = '';
         for (let c = 0; c < cols; c++) line += String.fromCharCode(Secret.mapCell(k, r, c));
         map.push(line);
       }
-      const bits = Secret.unlockBits(k);
-      levels.push({
-        name: NOMS[k],
+      all.push({
+        wasmIndex: k,
         unlock: {
-          modules: moduleIds.filter((_, i) => (bits >>> i) & 1),
-          entries: ENTRY_IDS.filter((_, i) => (bits >>> (moduleIds.length + i)) & 1),
+          modules: moduleIds.filter((_, i) => (cum >>> i) & 1),
+          entries: ENTRY_IDS.filter((_, i) => (cum >>> (moduleIds.length + i)) & 1),
         },
         map,
       });
     }
-    return levels;
+    return KEEP.map((k, i) => ({
+      name: NOMS[i], wasmIndex: all[k].wasmIndex, unlock: all[k].unlock, map: all[k].map,
+    }));
   }
 
-  // Une seule série de niveaux : « Chat » (10 niveaux, PLAN-NIVEAUX.md). Le mode debug
-  // permet de choisir le niveau dans la série.
+  // Une seule série de niveaux : « Chat » (5 niveaux conservés sur les 10 de la campagne,
+  // PLAN-NIVEAUX.md). Le mode debug permet de choisir le niveau dans la série.
   const CHAT = buildChat();
   const SERIES = [
     { id: 'chat', name: 'Chat', levels: CHAT },

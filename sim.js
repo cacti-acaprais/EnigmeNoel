@@ -45,8 +45,11 @@
   // ---------- mot clef de victoire (cœur chiffré compilé en WebAssembly : secret.js) ----------
   // Mots de la graine, constante chiffrée, empreinte de contrôle et registre des victoires par
   // partie vivent dans le module WASM embarqué dans secret.js : aucun secret en clair ici.
-  // Chaque niveau franchi à la régulière y est enregistré ; selectLevel (debug) et ?niveau=
-  // n'en enregistrent aucun : la graine reste incomplète et le mot ne se décrypte pas.
+  // Chaque niveau franchi à la régulière y est enregistré (sous son indice WASM d'origine,
+  // wasmIndex) ; selectLevel (debug) et ?niveau= n'en enregistrent aucun : la graine reste
+  // incomplète et le mot ne se décrypte pas. Les niveaux retirés de la série (absents du
+  // tableau levels mais connus du WASM) y sont enregistrés d'office au début de la partie :
+  // il suffit donc de franchir tous les niveaux présents dans la série pour déchiffrer le mot.
   // En Node (tests), secret.js est chargé via require ; dans le navigateur, via <script>.
   if (typeof module !== 'undefined' && module.exports && !root.Secret) require('./secret.js');
 
@@ -105,6 +108,7 @@
       this.serieId = serieId;
       this.mots = [];       // indices des niveaux franchis à la régulière, dans l'ordre
       this.secretHandle = root.Secret ? root.Secret.begin() : -1; // partie enregistrée dans le WASM
+      this.grantAbsentLevels();
       this.cols = COLS;
       this.rows = levels.length * LEVEL_ROWS;
       this.tiles = [];
@@ -204,10 +208,10 @@
 
     // ---------- niveaux ----------
 
-    // Entrée dans un tableau. L'état des interrupteurs (panneau) est conservé ;
-    // l'état du tableau (gravité du personnage, blocs, signaux en cours) est remis à zéro.
+    // Entrée dans un tableau (transition de niveau, recommencement, choix debug) :
+    // l'état du tableau (gravité du personnage, blocs) et l'état des commandes sont remis à zéro.
     enterLevel(k) {
-      // Les minuteries (horloge, retard) repartent de zéro. L'état des interrupteurs est conservé.
+      // Les minuteries (horloge, retard) repartent de zéro ; les commandes aussi (interrupteur OFF).
       this.time = 0;
       // Entre deux tableaux, le câblage est retiré. Un recommencement du même tableau le garde.
       if (k !== this.levelIndex) this.clearWires();
@@ -219,11 +223,18 @@
       }
       this.charFlip = 1;
       this.resetLevelBlocks(k);
+      this.resetCommands();
+      this.spawnPlayer();
+    }
+
+    // Remet toutes les commandes à leur état initial : interrupteur OFF, impulsion éteinte,
+    // tampon du retard vidé, fronts mémorisés oubliés. Appelé à chaque entrée dans un tableau
+    // et à chaque respawn après une chute. Le câblage, lui, n'est retiré qu'entre deux tableaux.
+    resetCommands() {
       for (const id of this.order) {
         const m = this.modules[id];
-        m.out = false; m.pulse = 0; m.prevIn = false; m.buf = [];
+        m.out = false; m.pulse = 0; m.latched = false; m.prevIn = false; m.tick = -1; m.buf = [];
       }
-      this.spawnPlayer();
     }
 
     // Le personnage revient à l'entrée du tableau courant.
@@ -266,11 +277,11 @@
       this.deaths = 0;
       this.mots = [];
       this.secretHandle = root.Secret ? root.Secret.begin() : -1;
+      this.grantAbsentLevels();
       this.unlocked.clear();
       this.wires = [];
-      for (const id of this.order) this.modules[id].latched = false;
       for (const e of this.blocks) this.resetBlock(e);
-      this.enterLevel(0);
+      this.enterLevel(0); // remet aussi les commandes à zéro (resetCommands)
     }
 
     checkExit() {
@@ -283,9 +294,29 @@
         // selectLevel (debug) et ?niveau= ne passent pas par ici : un niveau sauté
         // n'ajoute rien à la graine. Un tableau rejoué (dernier niveau) ne compte qu'une fois.
         if (this.mots.indexOf(k) === -1) this.mots.push(k);
-        if (root.Secret) root.Secret.recordWin(this.secretHandle, k);
+        if (root.Secret) root.Secret.recordWin(this.secretHandle, this.wasmIndexOf(k));
         if (k >= this.levels.length - 1) this.won = true;
         else this.enterLevel(k + 1);
+      }
+    }
+
+    // Indice du niveau k dans le WASM : les niveaux de la série gardent leur indice d'origine
+    // (wasmIndex), même après retrait de certains niveaux de la campagne.
+    wasmIndexOf(k) {
+      const lv = this.levels[k];
+      return lv && typeof lv.wasmIndex === 'number' ? lv.wasmIndex : k;
+    }
+
+    // Niveaux connus du WASM mais retirés de la série (absents du tableau levels) : enregistrés
+    // d'office dans le registre de cette partie. Seuls les niveaux présents dans la série
+    // peuvent être enregistrés par checkExit, donc il faut tous les franchir pour compléter la
+    // graine et déchiffrer le mot clef.
+    grantAbsentLevels() {
+      if (!root.Secret || this.secretHandle < 0) return;
+      if (!this.levels.some(l => l && typeof l.wasmIndex === 'number')) return; // série sans lien WASM
+      const present = new Set(this.levels.map(l => l.wasmIndex));
+      for (let j = 0; j < root.Secret.levelCount(); j++) {
+        if (!present.has(j)) root.Secret.recordWin(this.secretHandle, j);
       }
     }
 
@@ -304,9 +335,11 @@
       if (HAZARDS.indexOf(ch) !== -1) {
         this.deaths++;
         this.lastHazard = ch; // cause de la chute, pour le message affiché au joueur
-        // Le personnage et les blocs du tableau reviennent à leur place de départ, et le tableau continue :
-        // tant que le câblage est inchangé, la chute recommence. Modifier le câblage (ou « Recommencer »)
-        // arrête la boucle.
+        // Respawn : le personnage et les blocs du tableau reviennent à leur place de départ, et
+        // l'état des commandes est remis à zéro — mais le câblage est conservé (il n'est retiré
+        // qu'entre deux tableaux). La chute ne se répète d'elle-même que si une source continue
+        // de tirer (ex. l'horloge) ; un interrupteur repasse OFF à chaque respawn.
+        this.resetCommands();
         this.spawnPlayer();
         this.resetLevelBlocks(this.levelIndex);
       }
@@ -630,7 +663,7 @@
       }
       const wire = { id: 'w' + (++this.wireSeq), src: srcId, dst: dstId, port };
       this.wires.push(wire);
-      // Modifier le câblage recommence le tableau. Les interrupteurs gardent leur état.
+      // Modifier le câblage recommence le tableau et remet les commandes à zéro (câblage conservé).
       this.enterLevel(this.levelIndex);
       return { ok: true, wire };
     }
