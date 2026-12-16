@@ -281,8 +281,8 @@
         const k = Math.floor(r / LEVEL_ROWS);
         // Niveau k franchi à la régulière : il est enregistré dans le WASM (graine).
         // selectLevel (debug) et ?niveau= ne passent pas par ici : un niveau sauté
-        // n'ajoute rien à la graine.
-        this.mots.push(k);
+        // n'ajoute rien à la graine. Un tableau rejoué (dernier niveau) ne compte qu'une fois.
+        if (this.mots.indexOf(k) === -1) this.mots.push(k);
         if (root.Secret) root.Secret.recordWin(this.secretHandle, k);
         if (k >= this.levels.length - 1) this.won = true;
         else this.enterLevel(k + 1);
